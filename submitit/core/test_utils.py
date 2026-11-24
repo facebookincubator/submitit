@@ -65,6 +65,23 @@ def test_environment_variable_context() -> None:
     assert name not in os.environ
 
 
+@pytest.mark.parametrize("original", [None, "original"])
+def test_environment_variable_setup_failure(original: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = "SUBMITIT_TEST_SETTING"
+    if original is None:
+        monkeypatch.delenv(name, raising=False)
+    else:
+        monkeypatch.setenv(name, original)
+    monkeypatch.delenv("SUBMITIT_TEST_INVALID_VALUE", raising=False)
+    with pytest.raises(ValueError):
+        with utils.environment_variables(
+            **{name: "temporary", "SUBMITIT_TEST_INVALID_VALUE": "invalid\0value"}
+        ):
+            pytest.fail("The context must not start when setting the environment fails")
+    assert os.environ.get(name) == original
+    assert "SUBMITIT_TEST_INVALID_VALUE" not in os.environ
+
+
 def test_slurmpaths_id_independent() -> None:
     path = "test/truc/machin_%j/name"
     output = utils.JobPaths.get_first_id_independent_folder(path)

@@ -28,8 +28,8 @@ import cloudpickle
 @contextlib.contextmanager
 def environment_variables(**kwargs: tp.Any) -> tp.Iterator[None]:
     backup = {x: os.environ[x] for x in kwargs if x in os.environ}
-    os.environ.update({x: str(y) for x, y in kwargs.items()})
     try:
+        os.environ.update({x: str(y) for x, y in kwargs.items()})
         yield
     finally:
         for x in kwargs:
