@@ -6,6 +6,7 @@
 
 # pylint: disable=redefined-outer-name
 import contextlib
+import errno
 import pickle
 import subprocess
 import sys
@@ -172,6 +173,35 @@ def test_fake_job(tmp_path: Path) -> None:
     assert isinstance(job.exception(), Exception)
     with pytest.raises(core.utils.FailedJobError):
         job.result()
+
+
+@pytest.mark.parametrize("error", [PermissionError(errno.EPERM, "chmod"), OSError(errno.EROFS, "chmod")])
+def test_job_result_when_cache_refresh_is_unavailable(tmp_path: Path, error: OSError) -> None:
+    job: FakeJob[int] = FakeJob(job_id=12, folder=tmp_path)
+    utils.cloudpickle_dump(("success", 12), job.paths.result_pickle)
+    with patch.object(Path, "chmod", side_effect=error):
+        assert job.done()
+        assert job.exception() is None
+        assert job.result() == 12
+
+
+@pytest.mark.parametrize(
+    "operation, error",
+    [
+        ("stat", PermissionError(errno.EACCES, "stat")),
+        ("stat", OSError(errno.EROFS, "stat")),
+        ("chmod", OSError(errno.EIO, "chmod")),
+        ("chmod", FileNotFoundError(errno.ENOENT, "chmod")),
+        ("load", OSError(errno.EROFS, "load")),
+    ],
+)
+def test_job_result_propagates_unrelated_errors(tmp_path: Path, operation: str, error: OSError) -> None:
+    job: FakeJob[int] = FakeJob(job_id=12, folder=tmp_path)
+    utils.cloudpickle_dump(("success", 12), job.paths.result_pickle)
+    owner, method = (utils, "pickle_load") if operation == "load" else (Path, operation)
+    with patch.object(owner, method, side_effect=error), pytest.raises(OSError) as raised:
+        job._get_outcome_and_result()
+    assert raised.value is error
 
 
 def test_fake_job_cancel_at_deletion(tmp_path: Path) -> None:
