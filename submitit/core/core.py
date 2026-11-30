@@ -9,6 +9,7 @@ from __future__ import annotations
 import abc
 import asyncio
 import contextlib
+import errno
 import subprocess
 import time as _time
 import typing as tp
@@ -353,11 +354,13 @@ class Job(tp.Generic[R]):
 
         p = self.paths.folder
         timeout = self._results_timeout_s
+        mode = p.stat().st_mode
         try:
             # trigger cache update: https://stackoverflow.com/questions/3112546/os-path-exists-lies/3112717
-            p.chmod(p.stat().st_mode)
-        except PermissionError:
-            # chmod requires file ownership and might fail.
+            p.chmod(mode)
+        except OSError as exc:
+            if not isinstance(exc, PermissionError) and exc.errno != errno.EROFS:
+                raise
             # Increase the timeout since we can't force cache refresh.
             timeout *= 2
         # if filesystem is slow, we need to wait a bit for result_pickle.
