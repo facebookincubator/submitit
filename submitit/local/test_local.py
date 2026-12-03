@@ -62,6 +62,37 @@ def test_local_job(tmp_path: Path) -> None:
     assert job3._process is None, "garbage collection should I removed finished job"
 
 
+def test_pickle_pending_task_after_deleting_finished_task(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+
+    def task() -> int:
+        rank = job_environment.JobEnvironment().global_rank
+        if rank == 1:
+            while not release.exists():
+                time.sleep(0.02)
+        return rank
+
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(tasks_per_node=2, timeout_min=1)
+    job = executor.submit(task)
+    try:
+        deadline = time.monotonic() + 10
+        while not job.task(0).paths.result_pickle.exists():
+            assert time.monotonic() < deadline, "first task did not finish"
+            time.sleep(0.02)
+
+        pending_payload = pickle.dumps(job.task(1))
+        finished = pickle.loads(pickle.dumps(job.task(0)))
+        del finished
+        restored = pickle.loads(pending_payload)
+        assert not restored.done(), "a sibling task is still running"
+        release.touch()
+        assert restored.result() == 1
+    finally:
+        release.touch()
+        job.wait()
+
+
 def test_local_map_array(tmp_path: Path) -> None:
     g = test_debug.CheckFunction(5)
     executor = local.LocalExecutor(tmp_path)
