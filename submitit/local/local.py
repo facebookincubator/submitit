@@ -86,8 +86,12 @@ class LocalJob(core.Job[R]):
         if self._cancel_at_deletion:
             if not self.get_info().get("jobState") == "FINISHED":
                 self.cancel(check=False)
-        # let's clear the process dict if we know it's finished
-        if self.paths.result_pickle.exists():
+        # A task result can exist while sibling tasks still need the shared process.
+        if (
+            self.paths.result_pickle.exists()
+            and self._process is not None
+            and self._process.poll() is not None
+        ):
             _PROCESSES.pop(self.job_id, None)
 
     # # # # # pickling below # # # # #
