@@ -43,7 +43,7 @@ class Checkpointable:
     """
 
     # pylint: disable=unused-argument
-    def __new__(cls, *args, **kwargs):
+    def __new__(cls, *args: tp.Any, **kwargs: tp.Any) -> tp.Self:
         instance = super().__new__(cls)
         assert callable(instance), (
             f"Class {cls.__name__} is marked as Checkpointable but doesn't have a __call__ method. Please add a __call__ method."
@@ -93,9 +93,12 @@ class FunctionSequence(Checkpointable):
       will be computed once the job restarts.
     """
 
+    verbose: bool
+    delayed_functions: list[DelayedSubmission]
+
     def __init__(self, verbose: bool = False) -> None:
         self.verbose = verbose
-        self.delayed_functions: list[DelayedSubmission] = []
+        self.delayed_functions = []
 
     def add(self, func: tp.Callable[..., tp.Any], *args: tp.Any, **kwargs: tp.Any) -> None:
         self.delayed_functions.append(DelayedSubmission(func, *args, **kwargs))
@@ -158,7 +161,7 @@ def as_completed(
         time.sleep(poll_frequency)
 
 
-def run_cmd(str_args, **kwargs):
+def run_cmd(str_args: str | tp.Sequence[str | os.PathLike[str]], **kwargs: tp.Any) -> str:
     return subprocess.check_output(str_args, **kwargs).decode("utf-8").strip()
 
 
@@ -197,6 +200,13 @@ class RsyncSnapshot:
         with submitit.helpers.RsyncSnapshot(snapshot_dir=Path("snapshot")):
             job = executor.submit(train)
     """
+
+    snapshot_dir: Path
+    root_dir: Path | str
+    original_dir: Path
+    with_submodules: bool
+    exclude: tp.Sequence[str]
+    include: tp.Sequence[str]
 
     def __init__(
         self,
@@ -244,7 +254,7 @@ class RsyncSnapshot:
             run_cmd(["rsync", "-a", "--files-from", tfile.name, root_dir, str(self.snapshot_dir)] + exclude)
         os.chdir(self.snapshot_dir)
 
-    def __exit__(self, *args):
+    def __exit__(self, *args: tp.Any) -> None:
         os.chdir(self.original_dir)
 
 
@@ -367,6 +377,13 @@ class TorchDistributedEnvironment:  # pragma: no cover
     >>> torch.distributed.init_process_group(backend="nccl")
     >>> print(f"master: {dist_env.master_addr}:{dist_env.master_port}")
     """
+
+    master_addr: str
+    master_port: int
+    rank: int
+    world_size: int
+    local_rank: int
+    local_world_size: int
 
     def __init__(self) -> None:
         self._job_env = JobEnvironment()
