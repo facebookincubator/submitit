@@ -248,6 +248,54 @@ def test_make_sbatch_string() -> None:
         raise AssertionError("\n".join(message))
 
 
+@pytest.mark.parametrize(
+    "exclusive,expected",
+    [
+        (False, []),
+        (True, ["#SBATCH --exclusive"]),
+        (None, []),
+        ("user", ["#SBATCH --exclusive=user"]),
+        ("mcs", ["#SBATCH --exclusive=mcs"]),
+        ("topo", ["#SBATCH --exclusive=topo"]),
+        ("False", ["#SBATCH --exclusive=False"]),
+    ],
+)
+def test_make_sbatch_string_exclusive(exclusive: bool | str | None, expected: list[str]) -> None:
+    string = slurm._make_sbatch_string(command="blublu", folder="/tmp", exclusive=exclusive)
+    assert [line for line in string.splitlines() if line.startswith("#SBATCH --exclusive")] == expected
+
+
+@pytest.mark.parametrize(
+    "exclusive,additional_exclusive,expected",
+    [
+        (True, False, []),
+        (False, True, ["#SBATCH --exclusive"]),
+        (False, "user", ["#SBATCH --exclusive=user"]),
+        ("user", False, []),
+        (False, "False", ["#SBATCH --exclusive=False"]),
+        (None, 0, ["#SBATCH --exclusive=0"]),
+    ],
+)
+def test_make_sbatch_string_exclusive_additional_parameters(
+    exclusive: bool | str | None, additional_exclusive: tp.Any, expected: list[str]
+) -> None:
+    string = slurm._make_sbatch_string(
+        command="blublu",
+        folder="/tmp",
+        exclusive=exclusive,
+        additional_parameters={"exclusive": additional_exclusive},
+    )
+    assert [line for line in string.splitlines() if line.startswith("#SBATCH --exclusive")] == expected
+
+
+def test_make_sbatch_string_additional_parameters_false_and_zero() -> None:
+    string = slurm._make_sbatch_string(
+        command="blublu", folder="/tmp", additional_parameters={"comment": False, "nice": 0}
+    )
+    assert "#SBATCH --comment=False" in string
+    assert "#SBATCH --nice=0" in string
+
+
 def test_make_sbatch_string_gpu() -> None:
     string = slurm._make_sbatch_string(command="blublu", folder="/tmp", gpus_per_node=2, wckey="")
     assert "--gpus-per-node=2" in string

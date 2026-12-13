@@ -484,6 +484,8 @@ def _make_sbatch_string(
     parameters["open-mode"] = "append"
     if additional_parameters is not None:
         parameters.update(additional_parameters)
+    if parameters.get("exclusive") is False:
+        parameters.pop("exclusive")
     # now create
     lines = ["#!/bin/bash", "", "# Parameters"]
     for k in sorted(parameters):
