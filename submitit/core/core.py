@@ -100,7 +100,19 @@ class InfoWatcher:
             one of "force" (forces a call), "standard" (calls regularly) or "cache" (does not call)
         """
         state = self.get_state(job_id, mode=mode)
-        incomplete = ["READY", "PENDING", "RUNNING", "UNKNOWN", "REQUEUED", "COMPLETING", "PREEMPTED"]
+        incomplete = [
+            "READY",
+            "PENDING",
+            "RUNNING",
+            "UNKNOWN",
+            "REQUEUED",
+            "COMPLETING",
+            "PREEMPTED",
+            "SUSPENDED",
+            "RESIZING",
+            "CONFIGURING",
+            "REQUEUE_HOLD",
+        ]
         return state.upper() not in incomplete
 
     def update_if_long_enough(self, mode: str) -> None:
