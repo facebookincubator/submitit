@@ -5,6 +5,7 @@
 #
 
 import os
+import subprocess
 import time
 import typing as tp
 import warnings
@@ -91,6 +92,22 @@ def test_snapshot_excludes(tmp_path: Path) -> None:
     with helpers.RsyncSnapshot(snapshot_dir=tmp_path, exclude=exclude):
         assert (tmp_path / "submitit/helpers.py").exists()
         assert not (tmp_path / "submitit/test_helpers.py").exists()
+
+
+@requires_rsync
+@pytest.mark.parametrize("with_submodules", (True, False))
+@pytest.mark.parametrize("name", ("café.py", "16bit.py"))
+def test_snapshot_file_names(tmp_path: Path, name: str, with_submodules: bool) -> None:
+    root = tmp_path / "root"
+    subprocess.check_call(["git", "init", "-q", str(root)])
+    git = ["git", "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@test"]
+    (root / name).write_text("committed")
+    subprocess.check_call([*git, "add", "."])
+    subprocess.check_call([*git, "commit", "-q", "-m", "init"])
+    (root / name).write_text("modified")
+    snapshot = tmp_path / "snapshot"
+    with helpers.RsyncSnapshot(snapshot, root_dir=root, with_submodules=with_submodules):
+        assert (snapshot / name).read_text() == "modified"
 
 
 @requires_rsync

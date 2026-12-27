@@ -236,7 +236,12 @@ class RsyncSnapshot:
         # Is Rsync faster than a `git pull` ?
         with tempfile.NamedTemporaryFile() as tfile:
             # https://stackoverflow.com/a/51689219/4876946
-            run_cmd(f"git ls-files {sub} | grep -v ^16 | cut -f2- > {tfile.name}", cwd=root_dir, shell=True)
+            # mode 160000 is a submodule, and quotePath would escape non-ASCII names
+            run_cmd(
+                f"git -c core.quotePath=false ls-files {sub} | grep -v '^160000 ' | cut -f2- > {tfile.name}",
+                cwd=root_dir,
+                shell=True,
+            )
             exclude = list(itertools.chain.from_iterable(("--exclude", pat) for pat in self.exclude))
             with open(tfile.name, "a", encoding="utf8") as o:
                 for inc in self.include:
