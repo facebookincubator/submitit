@@ -119,3 +119,15 @@ def test_job_environment(tmp_path: Path) -> None:
     job.result()
     # Check that we clean up the env after us.
     assert "SUBMITIT_DEBUG_JOB_ID" not in os.environ
+
+
+def test_exception_job_environment(tmp_path: Path) -> None:
+    executor = debug.DebugExecutor(tmp_path)
+
+    def use_env() -> str:
+        return JobEnvironment().job_id
+
+    job = executor.submit(use_env)
+    assert job.exception() is None
+    assert job.result() == job.job_id
+    assert "SUBMITIT_DEBUG_JOB_ID" not in os.environ
