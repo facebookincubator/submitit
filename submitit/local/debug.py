@@ -4,6 +4,7 @@
 # LICENSE file in the root directory of this source tree.
 #
 
+import contextlib
 import logging
 import os
 import typing as tp
@@ -68,6 +69,26 @@ class DebugJob(Job[R]):
         if self._submission.done():
             return [self._submission._result]
 
+        with self._job_context():
+            try:
+                return [self._submission.result()]
+            except Exception as e:
+                print(e)
+                # Try to mimic `breakpoint()` behavior
+                # pylint: disable=import-outside-toplevel
+                if os.environ.get("PYTHONBREAKPOINT", "").startswith("ipdb"):
+                    import ipdb  # pylint: disable=import-error
+
+                    ipdb.post_mortem()
+                else:
+                    import pdb
+
+                    pdb.post_mortem()
+                raise
+
+    @contextlib.contextmanager
+    def _job_context(self) -> tp.Iterator[None]:
+        """Sets the environment variables and log files of the job while it runs"""
         environ_backup = dict(os.environ)
         # Restore os.environ from job creation time.
         os.environ.clear()
@@ -86,20 +107,7 @@ class DebugJob(Job[R]):
             "But call to print will only appear in the console."
         )
         try:
-            return [self._submission.result()]
-        except Exception as e:
-            print(e)
-            # Try to mimic `breakpoint()` behavior
-            # pylint: disable=import-outside-toplevel
-            if os.environ.get("PYTHONBREAKPOINT", "").startswith("ipdb"):
-                import ipdb  # pylint: disable=import-error
-
-                ipdb.post_mortem()
-            else:
-                import pdb
-
-                pdb.post_mortem()
-            raise
+            yield
         finally:
             os.environ.clear()
             os.environ.update(environ_backup)
@@ -108,8 +116,11 @@ class DebugJob(Job[R]):
 
     def exception(self) -> BaseException | None:  # type: ignore
         self._check_not_cancelled()
+        if self._submission.done():
+            return None
         try:
-            self._submission.result()
+            with self._job_context():
+                self._submission.result()
             return None
         except Exception as e:
             # Note that we aren't wrapping the error contrary to what is done in
