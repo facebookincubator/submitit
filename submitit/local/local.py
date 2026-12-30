@@ -194,8 +194,12 @@ class LocalExecutor(core.PicklingExecutor):
         visible_gpus = parameters.get("visible_gpus", ())
         if not isinstance(visible_gpus, tp.Sequence):
             raise ValueError(f"Provided visible_gpus={visible_gpus} is not an instance of Sequence.")
-        if not all(isinstance(x, int) for x in visible_gpus):
+        if not all(isinstance(x, int) and not isinstance(x, bool) for x in visible_gpus):
             raise ValueError(f"Provided visible_gpus={visible_gpus} contains an element that is not an int.")
+        if any(x < 0 for x in visible_gpus):
+            raise ValueError(f"Provided visible_gpus={visible_gpus} contains a negative GPU id.")
+        if len(set(visible_gpus)) != len(visible_gpus):
+            raise ValueError(f"Provided visible_gpus={visible_gpus} contains duplicate GPU ids.")
         if len(visible_gpus) > 0 and gpus_requested > len(visible_gpus):
             raise ValueError(
                 f"{gpus_requested} gpus requested, but only {visible_gpus} were specified visible."
