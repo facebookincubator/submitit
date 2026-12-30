@@ -266,6 +266,54 @@ def test_load_submission(tmp_path: Path) -> None:
     assert submission._result is None, "loading does not evaluate"
 
 
+def test_local_gpu_parameters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, str] = {}
+    class FakeProcess:
+        pid = 12345
+    def fake_start_controller(**kwargs: object) -> FakeProcess:
+        captured["cuda_devices"] = str(kwargs["cuda_devices"])
+        return FakeProcess()
+    monkeypatch.setattr(local, "start_controller", fake_start_controller)
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(gpus_per_node=2, visible_gpus=[])
+    executor._submit_command("echo hi")
+    assert captured["cuda_devices"] == "0,1"
+    executor.update_parameters(visible_gpus=(7, 9))
+    executor._submit_command("echo hi")
+    assert captured["cuda_devices"] == "7,9"
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(visible_gpus=(7,))
+    with pytest.raises(ValueError, match="2 gpus requested"):
+        executor.update_parameters(gpus_per_node=2)
+    assert executor.parameters == {"visible_gpus": (7,)}
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(gpus_per_node=2)
+    with pytest.raises(ValueError, match="2 gpus requested"):
+        executor.update_parameters(visible_gpus=(7,))
+    assert executor.parameters == {"gpus_per_node": 2}
+
+
+@pytest.mark.parametrize(
+    "visible_gpus,match",
+    [((True,), "not an int"), ((-1,), "negative"), ((1, 1), "duplicate")],
+)
+def test_local_invalid_gpu_ids(tmp_path: Path, visible_gpus: tuple, match: str) -> None:
+    executor = local.LocalExecutor(tmp_path)
+    with pytest.raises(ValueError, match=match):
+        executor.update_parameters(visible_gpus=visible_gpus)
+    assert executor.parameters == {}
+
+
+def test_local_nodes_validation(tmp_path: Path) -> None:
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(gpus_per_node=1)
+    with pytest.raises(ValueError, match="only one node"):
+        executor.update_parameters(nodes=2)
+    assert executor.parameters == {"gpus_per_node": 1}
+    executor.update_parameters(nodes=1)
+    assert executor.parameters == {"gpus_per_node": 1, "nodes": 1}
+
+
 def test_weird_dir(weird_tmp_path: Path) -> None:
     executor = local.LocalExecutor(weird_tmp_path / "%j")
     executor.submit(f66, 67, 68).result()
