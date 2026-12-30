@@ -185,10 +185,13 @@ class LocalExecutor(core.PicklingExecutor):
 
     def _internal_update_parameters(self, **kwargs: tp.Any) -> None:
         """Update the parameters of the Executor, see the class docstring for the valid ones"""
-        if kwargs.get("nodes", 0) > 1:
+        # Validate the merged parameters: updates are incremental, so a
+        # combination set across several calls must be checked as a whole.
+        parameters = {**self.parameters, **kwargs}
+        if parameters.get("nodes", 0) > 1:
             raise ValueError("LocalExecutor can use only one node. Use nodes=1")
-        gpus_requested = kwargs.get("gpus_per_node", 0)
-        visible_gpus = kwargs.get("visible_gpus", ())
+        gpus_requested = parameters.get("gpus_per_node", 0)
+        visible_gpus = parameters.get("visible_gpus", ())
         if not isinstance(visible_gpus, tp.Sequence):
             raise ValueError(f"Provided visible_gpus={visible_gpus} is not an instance of Sequence.")
         if not all(isinstance(x, int) for x in visible_gpus):
@@ -205,7 +208,7 @@ class LocalExecutor(core.PicklingExecutor):
         ntasks = self.parameters.get("tasks_per_node", 1)
         n_gpus = self.parameters.get("gpus_per_node", 0)
         visible_gpus = self.parameters.get("visible_gpus", ())
-        gpus = range(n_gpus) if visible_gpus == () else visible_gpus[:n_gpus]
+        gpus = range(n_gpus) if not visible_gpus else visible_gpus[:n_gpus]
         process = start_controller(
             folder=self.folder,
             command=command,
