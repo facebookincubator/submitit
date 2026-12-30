@@ -266,6 +266,33 @@ def test_load_submission(tmp_path: Path) -> None:
     assert submission._result is None, "loading does not evaluate"
 
 
+def test_local_gpu_parameters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, str] = {}
+    class FakeProcess:
+        pid = 12345
+    def fake_start_controller(**kwargs: object) -> FakeProcess:
+        captured["cuda_devices"] = str(kwargs["cuda_devices"])
+        return FakeProcess()
+    monkeypatch.setattr(local, "start_controller", fake_start_controller)
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(gpus_per_node=2, visible_gpus=[])
+    executor._submit_command("echo hi")
+    assert captured["cuda_devices"] == "0,1"
+    executor.update_parameters(visible_gpus=(7, 9))
+    executor._submit_command("echo hi")
+    assert captured["cuda_devices"] == "7,9"
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(visible_gpus=(7,))
+    with pytest.raises(ValueError, match="2 gpus requested"):
+        executor.update_parameters(gpus_per_node=2)
+    assert executor.parameters == {"visible_gpus": (7,)}
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(gpus_per_node=2)
+    with pytest.raises(ValueError, match="2 gpus requested"):
+        executor.update_parameters(visible_gpus=(7,))
+    assert executor.parameters == {"gpus_per_node": 2}
+
+
 def test_weird_dir(weird_tmp_path: Path) -> None:
     executor = local.LocalExecutor(weird_tmp_path / "%j")
     executor.submit(f66, 67, 68).result()
