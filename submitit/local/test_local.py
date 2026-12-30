@@ -293,6 +293,27 @@ def test_local_gpu_parameters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert executor.parameters == {"gpus_per_node": 2}
 
 
+@pytest.mark.parametrize(
+    "visible_gpus,match",
+    [((True,), "not an int"), ((-1,), "negative"), ((1, 1), "duplicate")],
+)
+def test_local_invalid_gpu_ids(tmp_path: Path, visible_gpus: tuple, match: str) -> None:
+    executor = local.LocalExecutor(tmp_path)
+    with pytest.raises(ValueError, match=match):
+        executor.update_parameters(visible_gpus=visible_gpus)
+    assert executor.parameters == {}
+
+
+def test_local_nodes_validation(tmp_path: Path) -> None:
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(gpus_per_node=1)
+    with pytest.raises(ValueError, match="only one node"):
+        executor.update_parameters(nodes=2)
+    assert executor.parameters == {"gpus_per_node": 1}
+    executor.update_parameters(nodes=1)
+    assert executor.parameters == {"gpus_per_node": 1, "nodes": 1}
+
+
 def test_weird_dir(weird_tmp_path: Path) -> None:
     executor = local.LocalExecutor(weird_tmp_path / "%j")
     executor.submit(f66, 67, 68).result()
