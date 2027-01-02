@@ -78,6 +78,19 @@ def test_archive_dev_folders(tmp_path: Path) -> None:
     assert (tmp_path / "core").exists()
 
 
+def test_archive_dev_folders_rejects_duplicate_names(tmp_path: Path) -> None:
+    first = tmp_path / "first" / "src"
+    second = tmp_path / "second" / "src"
+    for folder in (first, second):
+        folder.mkdir(parents=True)
+        (folder / "model.py").write_text(folder.parent.name)
+    archive = tmp_path / "dev.tar.gz"
+    archive.write_bytes(b"previous archive")
+    with pytest.raises(ValueError, match="src"):
+        utils.archive_dev_folders([first, second], outfile=archive)
+    assert archive.read_bytes() == b"previous archive"
+
+
 def test_command_function() -> None:
     # This will call `submitit.core.test_core.do_nothing`
     command = [sys.executable, "-m", "submitit.core.test_core"]
