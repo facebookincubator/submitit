@@ -265,14 +265,14 @@ def start_controller(
         SUBMITIT_STDERR_TO_STDOUT="1" if stderr_to_stdout else "",
         SUBMITIT_EXECUTOR="local",
         CUDA_VISIBLE_DEVICES=cuda_devices,
-        SUBMITIT_LOCAL_WITH_SHELL="1" if setup else "",
     )
     # The LocalJob will be responsible to polling and ending this process.
     # pylint: disable=consider-using-with
     proc_cmd: tp.Any = [sys.executable, "-m", "submitit.local._local", str(folder)]
     need_shell = bool(setup)
     if need_shell:
-        proc_cmd = " && ".join(list(setup) + [shlex.join(proc_cmd)])
+        # exec replaces the shell by the controller, which then has the job id as pid and receives its signals
+        proc_cmd = " && ".join([*setup, f"exec {shlex.join(proc_cmd)}"])
     process = subprocess.Popen(proc_cmd, shell=need_shell, env=env)
     return process
 
@@ -296,8 +296,7 @@ class Controller:  # pragma: no cover
         self.tasks: list[subprocess.Popen] = []  # type: ignore
         self.stdouts: list[tp.IO[tp.Any]] = []
         self.stderrs: list[tp.IO[tp.Any]] = []
-        with_shell = bool(os.environ["SUBMITIT_LOCAL_WITH_SHELL"])
-        self.pid = str(os.getppid() if with_shell else os.getpid())
+        self.pid = str(os.getpid())
         self.folder = Path(folder)
         signal.signal(signal.SIGTERM, self._forward_signal)  # type: ignore
 
