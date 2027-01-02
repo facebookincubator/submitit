@@ -9,6 +9,7 @@ import time
 import typing as tp
 import warnings
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -74,6 +75,18 @@ def test_as_completed(executor) -> None:
         finished_jobs.append(j)
     assert [fast, fast, slow] == [j.result() for j in finished_jobs], "fast jobs first"
     assert jobs[0] is finished_jobs[-1]
+
+
+def test_as_completed_timeout() -> None:
+    start = time.time()
+    done, fast, slow = [Mock(done=lambda end=start + d: time.time() >= end) for d in (0, 0.1, 60)]
+    assert list(helpers.as_completed([done], timeout=0)) == [done], "no wait needed"
+    assert list(helpers.as_completed([done, fast], timeout=0.5)) == [done, fast], "both before the timeout"
+    jobs: tp.Iterator[tp.Any] = helpers.as_completed([slow, done], timeout=0.2)
+    assert next(jobs) is done
+    with pytest.raises(TimeoutError):
+        next(jobs)
+    assert time.time() - start < 5, "the timeout is shorter than the default polling period"
 
 
 @requires_rsync
