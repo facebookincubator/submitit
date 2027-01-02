@@ -201,6 +201,12 @@ def archive_dev_folders(folders: list[str | Path], outfile: str | Path | None = 
         outfile = "_dev_folders_.tar.gz"
     outfile = Path(outfile)
     assert str(outfile).endswith(".tar.gz"), "Archive file must have extension .tar.gz"
+    names: set[str] = set()
+    for folder in folders:
+        name = Path(folder).name
+        if name in names:
+            raise ValueError(f"Duplicate folder name in archive: {name!r}")
+        names.add(name)
     with tarfile.open(outfile, mode="w:gz") as tf:
         for folder in folders:
             tf.add(str(folder), arcname=Path(folder).name)
