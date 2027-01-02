@@ -145,8 +145,6 @@ def as_completed(
     start = time.time()
     jobs_done: set[int] = set()
     while True:
-        if timeout is not None and time.time() - start > timeout:
-            raise TimeoutError
         for i, job in enumerate(jobs):
             if i in jobs_done:
                 continue
@@ -155,7 +153,13 @@ def as_completed(
                 yield job
         if len(jobs_done) == len(jobs):
             break
-        time.sleep(poll_frequency)
+        delay = poll_frequency
+        if timeout is not None:
+            remaining = start + timeout - time.time()
+            if remaining <= 0:
+                raise TimeoutError
+            delay = min(delay, remaining)  # check the jobs a last time at the timeout
+        time.sleep(delay)
 
 
 def run_cmd(str_args, **kwargs):
