@@ -255,6 +255,28 @@ def test_setup(tmp_path: Path) -> None:
     assert setup_file.exists()
 
 
+def test_setup_cancel(tmp_path: Path) -> None:
+    executor = local.LocalExecutor(tmp_path)
+    executor.update_parameters(setup=["true"])
+    pid_file = tmp_path / "pids"
+
+    def write_pids() -> None:
+        pid_file.write_text(f"{os.getppid()} {os.getpid()}")
+        time.sleep(10)
+
+    job = executor.submit(write_pids)
+    for _ in range(100):  # wait for the function to start
+        if pid_file.exists() and pid_file.read_text():
+            break
+        time.sleep(0.1)
+    controller_pid, task_pid = pid_file.read_text().split()
+    job.cancel()
+    job._process.wait(timeout=5)  # type: ignore
+    with pytest.raises(ProcessLookupError):  # function stopped too
+        os.kill(int(task_pid), 0)
+    assert controller_pid == job.job_id, "the job id is the pid of the controller, not of a setup shell"
+
+
 def test_load_submission(tmp_path: Path) -> None:
     executor = local.LocalExecutor(tmp_path)
     job = executor.submit(f66, 67, y=68)
